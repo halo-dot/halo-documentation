@@ -1,0 +1,108 @@
+---
+title: Idempotent Retries
+description: Retry a sale or refund safely with an idempotencyKey
+---
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+# Idempotent Retries
+
+A request that times out or loses its connection may still have reached the payment processor. Send an `idempotencyKey` with every sale and refund, so that a retry of the same payment returns the result of the first attempt instead of charging the card again.
+
+## The `idempotencyKey` field
+
+`idempotencyKey` is an optional UUID in the request body of:
+
+| Request                                                        | Used for                      |
+| -------------------------------------------------------------- | ----------------------------- |
+| <mark style={{color:'blue'}}>`POST`</mark> `/transactions`                     | Card sales (Android SDK)      |
+| <mark style={{color:'blue'}}>`POST`</mark> `/transactions/apple`               | Tap to Pay on iPhone sales and refunds |
+| <mark style={{color:'blue'}}>`POST`</mark> `/transactions/tt3`                 | TT3 sales                     |
+| <mark style={{color:'blue'}}>`POST`</mark> `/transactions/cash`                | Cash sales                    |
+| <mark style={{color:'blue'}}>`POST`</mark> `/transactions/{transactionId}/refund` | [Refunds](/docs/documentations/api-docs/refunds) |
+
+- Generate one key when the payment starts, and send it unchanged on every retry of that payment.
+- Use a new key for every new payment, including a payment the cardholder tries again after a decline.
+- A key belongs to the merchant user in the JWT `sub`: another merchant user can use the same value without a conflict.
+- Without a key, every request is processed as a new payment.
+- A value that is not a UUID is rejected with `400` and error code `103` (Invalid JSON).
+
+```json
+{
+  "merchantReference": "INV-12345",
+  "generalCardData": "base64-encoded-string",
+  "paymentCardData": "base64-encoded-string",
+  "idempotencyKey": "3b1f8a6e-2c4d-4e7a-9f10-5d2b8c7e6a41"
+}
+```
+
+## Responses to a retry
+
+When a request carries a key that was already used for the same payment, the response depends on where the first attempt stands:
+
+| First attempt                                              | Response to the retry                                                                                                   |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Approved or declined                                       | The first attempt's result, with the same `haloReference`. The payment processor is not called again.                  |
+| Still being processed                                      | `409` with error code `219` (Transaction In Progress) and a `Retry-After` header in seconds.                            |
+| Outcome unknown (for example, the processor timed out)     | The first attempt is reversed. Once the reversal is approved, the retry runs as a new payment; if it is declined, the retry gets the first attempt's result. While the reversal has no answer, the retry gets `409` with error code `219` and `Retry-After`. |
+| Stopped before it got a result, and can no longer get one  | `409` with error code `220` (Transaction Abandoned), without `Retry-After`. Start a new payment with a new key.         |
+| Failed before it reached the payment processor             | The retry runs as a new payment.                                                                                        |
+| Different amount, currency, transaction type or original transaction | `422` with error code `140` (Idempotency Key Reused).                                                          |
+
+A result returned to a retry has the same HTTP status as the first attempt's response, and carries `type`, `haloReference`, `isoResponseCode`, `authorizationCode`, `errorCode`, `customValues`, `maskedPAN`, `cardType`, `cardScheme`, `cardReaderId`, `cardReaderTransactionId` and, for a decline, `errorMessage`. It does not carry `tags`, `association`, `expiryDate` or `paymentProviderReference`.
+
+<Tabs>
+    <TabItem value="response:409-in-progress" label="409: Transaction In Progress">
+```http
+HTTP/1.1 409 Conflict
+Retry-After: 5
+```
+```json
+{
+    "httpStatusCode": 409,
+    "errorCode": 219,
+    "message": "E219 (TransactionInProgress): An earlier attempt with idempotencyKey 3b1f8a6e-2c4d-4e7a-9f10-5d2b8c7e6a41 is still being processed"
+}
+```
+    </TabItem>
+    <TabItem value="response:409-abandoned" label="409: Transaction Abandoned">
+```json
+{
+    "httpStatusCode": 409,
+    "errorCode": 220,
+    "message": "E220 (TransactionAbandoned): An earlier attempt with idempotencyKey 3b1f8a6e-2c4d-4e7a-9f10-5d2b8c7e6a41 stopped before it got a result; use a new idempotencyKey"
+}
+```
+    </TabItem>
+    <TabItem value="response:422" label="422: Idempotency Key Reused">
+```json
+{
+    "httpStatusCode": 422,
+    "errorCode": 140,
+    "message": "E140 (IdempotencyKeyReused): idempotencyKey 3b1f8a6e-2c4d-4e7a-9f10-5d2b8c7e6a41 was already used for a different payment"
+}
+```
+    </TabItem>
+</Tabs>
+
+## When to retry
+
+- Retry only after a network error, a `5xx` response or a `409` with error code `219`.
+- On a `409` with `Retry-After`, wait at least that many seconds before the next attempt.
+- Never retry any other `4xx`. A `422` with error code `140` means the client sent one key for two different payments: fix the client instead of retrying.
+- On a `409` with error code `220`, do not retry with the same key.
+- If you sign requests, sign each retry again with a new `x-timestamp`. A signed request resent unchanged is rejected with `403` and error code `110` (Replayed Message).
+- Keep the total time spent retrying within the time the merchant waits at the terminal.
+
+## Repeated follow-up requests
+
+These requests are identified by the `transactionId` in the path and need no key. Repeating one after it has run does not reach the payment processor again:
+
+| Request                                                                      | Repeated after the first one ran                                       | While the first one is running             |
+| ---------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------ |
+| <mark style={{color:'blue'}}>`POST`</mark> `/transactions/{transactionId}/submitPin`        | The stored result of the PIN step                                      | `409` with error code `219` and `Retry-After` |
+| <mark style={{color:'blue'}}>`POST`</mark> `/transactions/{transactionId}/submitPinApple`   | The stored result of the PIN step                                      | `409` with error code `219` and `Retry-After` |
+| <mark style={{color:'red'}}>`DELETE`</mark> `/transactions/{transactionId}`                  | The stored result of the void                                          | `409` with error code `219` and `Retry-After` |
+| <mark style={{color:'blue'}}>`POST`</mark> `/transactions/{transactionId}`                  | An empty response: the acknowledgement is already recorded             | –                                          |
+
+A PIN submission that stopped before it got a result returns `409` with error code `220`: start a new transaction.
