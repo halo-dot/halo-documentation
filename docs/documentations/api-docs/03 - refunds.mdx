@@ -26,6 +26,7 @@ Use when: A customer returns a product or service after the transaction has gone
 Transaction are processed by the SDK to the payment processor and to the bank.<br/>
 If either of those channel failed the transaction would be voided and no payment would occur.<br/>
 The client can then again try the transaction again.
+To retry a refund that got no response, send it again with the same `idempotencyKey`, as described in [Idempotent Retries](/docs/documentations/api-docs/idempotent-retries).
 
 <mark style={{color:'blue'}}>`POST`</mark> `https://kernelserver.{env}.haloplus.io/transactions/{transactionId}/refund`
 
@@ -52,13 +53,15 @@ This endpoint allows you to initiate a refund for a previously processed transac
 |:-----------------------------------------------------:|----------|-----------------------------------|
 |     amount <mark style={{color:'red'}}>\*</mark>      | Number   | Monetary value of the transaction |
 | refundReference <mark style={{color:'red'}}>\*</mark> | String   | Reference of the refund           |
+| idempotencyKey                                        | String   | UUID that identifies this refund across retries. See [Idempotent Retries](/docs/documentations/api-docs/idempotent-retries) |
 
 <Tabs>
     <TabItem value="request:200" label="Request body">
 ```json
 { 
     "amount": 5,
-    "refundReference": "test-refund" 
+    "refundReference": "test-refund",
+    "idempotencyKey": "3b1f8a6e-2c4d-4e7a-9f10-5d2b8c7e6a41"
 }
 ```
     </TabItem>

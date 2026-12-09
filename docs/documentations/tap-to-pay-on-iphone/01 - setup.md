@@ -601,6 +601,10 @@ Consumer app should: Show alert with option to retry when connectivity restored
 
 A `networkError` or a 5xx `errorCode` (for example `"503"`) while the payment is being submitted can mean the payment was processed. The SDK doesn't resend it. Check the payment's status before charging the card again, and start a new transaction to try again.
 
+The SDK generates an `idempotencyKey` once per payment and sends it with `POST /transactions/apple`, so that the Halo backend can answer a resend of the same payment from the first attempt instead of charging again (see [Idempotent Retries](/docs/documentations/api-docs/idempotent-retries)). The key is kept when the card read is retried after a timeout or an app interruption. A Single Tap + PIN resubmission is a new sale and gets its own key. A new transaction gets a new key, so it is not protected against a second charge: check the previous payment's status first.
+
+A `.declined` result with `transactionError` after the backend returns `422` with error code `140` (Idempotency Key Reused) means the SDK sent one key for two different payments. The SDK doesn't resend it; report it to Halo Dot as an SDK fault.
+
 #### Reader Errors
 
 **`readerMemoryFull`**:
