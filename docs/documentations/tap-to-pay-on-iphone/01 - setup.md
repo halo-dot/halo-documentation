@@ -393,7 +393,7 @@ try await HaloSDK.initialize(tokenProvider: myProvider, environment: .production
 
 Sandbox mode connects to a static test endpoint (`kernelserver.go.dev.haloplus.io`) and does not process real payments. It should be used for development and testing only.
 
-Production mode derives the API base URL dynamically from the JWT token's `aud` (audience) claim. For example, a token with `"aud": "kernelserver.istore.prod.haloplus.io"` results in the SDK using `https://kernelserver.istore.prod.haloplus.io`. This means the production endpoint is controlled entirely by your backend's token configuration — the SDK does not hardcode it.
+Production mode derives the API base URL dynamically from the JWT token's `aud` (audience) claim. For example, a token with `"aud": "kernelserver.{xyz}.prod.haloplus.io"` results in the SDK using `https://kernelserver.{xyz}.prod.haloplus.io`. This means the production endpoint is controlled entirely by your backend's token configuration — the SDK does not hardcode it.
 
 ### Token Provider
 
