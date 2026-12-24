@@ -962,6 +962,10 @@ In the event that the SDK was able to connect and submit an online authorization
 
 In this case, the SDK integrator must be instructed to consult the transaction back-end in order to determine the final transaction outcome before the merchant is able to hand over the goods/services sold.
 
+**Idempotency Key**
+
+The SDK sends a new `idempotencyKey` with each online authorisation request and with each `HaloSDK.refund` call, so that the Halo backend can answer a resend of the same request from the first attempt instead of charging again (see [Idempotent Retries](/docs/documentations/api-docs/idempotent-retries)). The SDK does not resend a request after a connection failure: the first failure is returned to the app. A new `startTransaction` or `refund` call gets a new key and is processed as a new payment, so determine the outcome of the previous one before starting another.
+
 **Final Transaction Outcome**
 
 Once the SDK has received and processed the online response, it will communicate the final transaction outcome, which at this point should be one of `Approved`, `Declined` or `NotAuthenticated`. A result of `NotAuthenticated` typically means that the JWT supplied has expired, and that the transaction should be restarted with a fresh JWT. The SDK will then terminate the current transaction.

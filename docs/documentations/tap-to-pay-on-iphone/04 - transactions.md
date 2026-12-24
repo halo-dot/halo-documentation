@@ -52,7 +52,8 @@ The body is validated by the `AppleTransaction` schema and we expects the Apple 
 {
   "merchantReference": "INV-12345", // Your transaction reference (required)
   "generalCardData": "base64-encoded-string", // Apple general card data (Base64, required)
-  "paymentCardData": "base64-encoded-string" // Apple payment card data (Base64, required)
+  "paymentCardData": "base64-encoded-string", // Apple payment card data (Base64, required)
+  "idempotencyKey": "3b1f8a6e-2c4d-4e7a-9f10-5d2b8c7e6a41" // UUID for this payment, the same on every retry (optional)
 }
 ```
 
@@ -63,6 +64,7 @@ The body is validated by the `AppleTransaction` schema and we expects the Apple 
 | merchantReference | String | Yes      | Your transaction reference used to correlate the payment with your internal order/receipt. |
 | generalCardData   | String | Yes      | Base64‑encoded Apple general card data blob.                                               |
 | paymentCardData   | String | Yes      | Base64‑encoded Apple payment card data blob used for authorisation.                        |
+| idempotencyKey    | String | No       | UUID generated once per payment and sent unchanged on every retry, so that a retry returns the first attempt's result instead of charging again. See [Idempotent Retries](/docs/documentations/api-docs/idempotent-retries). |
 
 #### Responses
 
@@ -295,6 +297,7 @@ See **[Common Response: `onlineAuthorizationResponse`](#common-response-onlineau
 - Treat **unknown JSON fields as optional** – new fields may be added over time.
 - Use `merchantReference` consistently so that refund and reference‑check flows behave as expected.
 - Log the `haloReference` for every transaction; it is required for refunds, voids, and receipt lookups.
+- Send an `idempotencyKey` with every Submit Apple Transaction, and retry only as described in [Idempotent Retries](/docs/documentations/api-docs/idempotent-retries).
 
 ### Common Response: `onlineAuthorizationResponse`
 
@@ -303,7 +306,8 @@ See **[Common Response: `onlineAuthorizationResponse`](#common-response-onlineau
 - **401 Unauthorized**: Missing, invalid, or expired `Authorization` JWT.
 - **403 Forbidden**: JWT user is authenticated but not permitted to submit PIN for this transaction.
 - **4xx Validation Error**: Request body fails schema validation (for example, missing or invalid `pinToken` / `pinBlock`).
-- **409 Conflict**: PIN submitted for a transaction that is not in a PIN‑waiting state (already finalised or invalid state).
+- **201 Created, repeated**: A PIN submission repeated after the PIN step ran returns the stored result of that step, without reaching the payment processor again.
+- **409 Conflict**: Error code `219` (Transaction In Progress), with `Retry-After`, while an earlier submission of the PIN is still being processed. Error code `220` (Transaction Abandoned) when an earlier submission stopped before it got a result: start a new transaction.
 - **500 Internal Server Error**: Backend error while processing SCA with the payment provider or updating the transaction.
 
 ---

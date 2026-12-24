@@ -48,6 +48,7 @@ Possible SDK error codes you may encounter during integration.
 | 137        | **Unsupported Encryption Curve** – The encryption curve is not supported.                         |
 | 138        | **Unsupported Secure Card Reader** – Secure card reader is not supported on this device.          |
 | 139        | **Blocked Device** – Device is blocked from performing requests.                                  |
+| 140        | **Idempotency Key Reused** – The `idempotencyKey` was already used for a different payment.        |
 
 ### 200 – Database & Transaction Errors
 
@@ -66,6 +67,8 @@ Possible SDK error codes you may encounter during integration.
 | 212        | **Refund Too Late** – Refund request exceeds allowed time limit.                                |
 | 213        | **Refund Already Processed** – The refund has already been completed.                           |
 | 214        | **Missing PFS Server Key** – Required key from the PFS server is missing.                       |
+| 219        | **Transaction In Progress** – An earlier attempt with the same `idempotencyKey`, or an earlier PIN submission or void of the transaction, is still being processed. Retry after `Retry-After`. |
+| 220        | **Transaction Abandoned** – An earlier attempt with the same `idempotencyKey` stopped before it got a result. Start a new payment with a new key. |
 
 ### 300– Device Error Codes
 
